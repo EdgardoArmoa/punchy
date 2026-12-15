@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:punchy/screens/splash_screen.dart';
+import 'package:punchy/services/punchy_audio_handler.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await initPunchyAudio(); // crea el servicio de medios (notificación + Android Auto)
   runApp(const MyApp());
 }
 

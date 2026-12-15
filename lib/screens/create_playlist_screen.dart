@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:on_audio_query/on_audio_query.dart' hide PlaylistModel;
 import 'package:punchy/models/playlist_model.dart';
+import 'package:punchy/models/song_custom_meta.dart';
 import 'package:punchy/theme/punchy_colors.dart';
+import 'package:punchy/widgets/song_cover_thumb.dart';
 
 class CreatePlaylistScreen extends StatefulWidget {
   final List<SongModel> songs;
@@ -18,6 +20,23 @@ class _CreatePlaylistScreenState extends State<CreatePlaylistScreen> {
   final PlaylistStorage _storage = PlaylistStorage();
   final Set<int> _selectedSongIds = {};
   bool _isSaving = false;
+
+  // Metadatos personalizados (nombre, artista, portada)
+  Map<int, SongCustomMeta> _customMetaMap = <int, SongCustomMeta>{};
+
+  Future<void> _loadCustomMeta() async {
+    final loaded = await SongMetadataStorage.loadAll();
+    if (!mounted) return;
+    setState(() {
+      _customMetaMap = loaded;
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _loadCustomMeta();
+  }
 
   @override
   void dispose() {
@@ -140,38 +159,38 @@ class _CreatePlaylistScreenState extends State<CreatePlaylistScreen> {
                   )
                 : ListView.separated(
                     itemCount: widget.songs.length,
-                    separatorBuilder: (_, __) => const Divider(height: 1),
+                    separatorBuilder: (_, __) => const SizedBox.shrink(),
                     itemBuilder: (context, index) {
                       final song = widget.songs[index];
                       final isChecked = _selectedSongIds.contains(song.id);
+
+                      final labels = resolveSongLabels(
+                        songId: song.id,
+                        rawTitle: song.title,
+                        rawArtist: song.artist,
+                        overrides: _customMetaMap,
+                      );
 
                       return CheckboxListTile(
                         value: isChecked,
                         activeColor: PunchyColors.pink,
                         contentPadding: EdgeInsets.zero,
                         onChanged: (_) => _toggleSong(song.id),
-                        secondary: QueryArtworkWidget(
-                          id: song.id,
-                          type: ArtworkType.AUDIO,
-                          artworkBorder: BorderRadius.circular(8),
-                          nullArtworkWidget: Container(
-                            width: 46,
-                            height: 46,
-                            decoration: BoxDecoration(
-                              color: PunchyColors.pinkLight.withValues(alpha: 0.25),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: const Icon(Icons.music_note, color: PunchyColors.pink),
-                          ),
+                        secondary: SongCoverThumb(
+                          songId: song.id,
+                          customArtworkPath: _customMetaMap[song.id]?.artworkPath,
+                          size: 48,
+                          radius: 8,
+                          iconSize: 22,
                         ),
                         title: Text(
-                          song.title,
+                          labels.songTitle,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(fontWeight: FontWeight.w500),
                         ),
                         subtitle: Text(
-                          '${song.artist ?? 'Artista desconocido'} • ${_formatDuration(song.duration)}',
+                          '${labels.performer} • ${_formatDuration(song.duration)}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),

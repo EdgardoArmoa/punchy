@@ -10,6 +10,7 @@ import 'package:punchy/helpers/skip_next_song.dart';
 import 'package:punchy/models/playlist_model.dart';
 import 'package:punchy/screens/create_playlist_screen.dart';
 import 'package:punchy/screens/playlist_detail_screen.dart';
+import 'package:punchy/services/punchy_audio_handler.dart';
 import 'package:punchy/tabs/home_tab.dart';
 import 'package:punchy/tabs/playlists_tab.dart';
 import 'package:punchy/tabs/search_tab.dart';
@@ -35,6 +36,9 @@ class _HomeScreenState extends State<HomeScreen> {
   final AudioPlayer _playerB = AudioPlayer();
   CrossfadeController? _crossfadeController;
   StreamSubscription<PlayerState>? _playerStateSub;
+
+  // Puente hacia el servicio de medios (notificación / Android Auto)
+  late final PlaybackDelegate _autoDelegate;
 
   AudioPlayer get _audioPlayer => _crossfadeController?.activePlayer ?? _playerA;
 
@@ -77,6 +81,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _attachPlayerStateListener(AudioPlayer player) {
+    punchyAudioHandler.bindPlayer(player);
     _playerStateSub?.cancel();
     _playerStateSub = player.playerStateStream.listen((state) async {
       if (!mounted) return;
@@ -141,6 +146,20 @@ class _HomeScreenState extends State<HomeScreen> {
       },
     );
 
+    _autoDelegate = PlaybackDelegate(
+      onPlay: () => _audioPlayer.play(),
+      onPause: () => _audioPlayer.pause(),
+      onStop: () => _audioPlayer.pause(),
+      onSkipNext: _skipNextSong,
+      onSkipPrevious: _skipPreviousSong,
+      onSeek: (position) => _audioPlayer.seek(position),
+      onPlayQueue: _playQueueFromAuto,
+      songs: () => _songs,
+      playlists: () => _playlists,
+    );
+    punchyAudioHandler.attachDelegate(_autoDelegate);
+    _currentSongNotifier.addListener(_publishCurrentSong);
+
     _attachPlayerStateListener(_playerA);
 
     _crossfadeController!.reloadSettings().then((_) {
@@ -155,6 +174,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
+    _currentSongNotifier.removeListener(_publishCurrentSong);
+    punchyAudioHandler.detachDelegate(_autoDelegate);
     _playerStateSub?.cancel();
     _crossfadeController?.dispose();
     _searchController.dispose();
@@ -178,6 +199,58 @@ class _HomeScreenState extends State<HomeScreen> {
       _isPlaying = true;
     });
     _syncCrossfadeContext();
+  }
+
+  void _publishCurrentSong() {
+    punchyAudioHandler.setCurrentSong(_currentSong);
+  }
+
+  // Botón "anterior" (notificación / coche): si ya pasaron 3 s reinicia el tema.
+  Future<void> _skipPreviousSong() async {
+    final current = _currentSong;
+    if (current == null || _queue.isEmpty) return;
+
+    if (_audioPlayer.position > const Duration(seconds: 3)) {
+      await _audioPlayer.seek(Duration.zero);
+      return;
+    }
+
+    await _crossfadeController?.cancelFade(stopStandby: true);
+
+    final index = _queue.indexWhere((s) => s.id == current.id);
+    final prev = _queue[index > 0 ? index - 1 : _queue.length - 1];
+    if (prev.uri == null) return;
+
+    final player = _audioPlayer;
+    await player.setAudioSource(AudioSource.uri(Uri.parse(prev.uri!)));
+    if (!mounted) return;
+
+    setState(() {
+      _currentSong = prev;
+      _isPlaying = true;
+    });
+    _syncCrossfadeContext();
+    unawaited(player.play());
+  }
+
+  // Reproducir una canción con su cola, pedido desde el coche o por voz.
+  Future<void> _playQueueFromAuto(List<SongModel> queue, SongModel song, String? label) async {
+    if (song.uri == null || !mounted) return;
+
+    await _crossfadeController?.cancelFade(stopStandby: true);
+    await _crossfadeController?.setActivePlayer(_playerA, cancelExistingFade: false);
+    _attachPlayerStateListener(_playerA);
+
+    _setActiveQueue(label == null ? null : queue, label);
+
+    setState(() {
+      _currentSong = song;
+      _isPlaying = true;
+    });
+    _syncCrossfadeContext();
+
+    await _playerA.setAudioSource(AudioSource.uri(Uri.parse(song.uri!)));
+    unawaited(_playerA.play());
   }
 
   Future<void> _initAudio() async {

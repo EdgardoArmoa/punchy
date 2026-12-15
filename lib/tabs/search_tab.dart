@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:on_audio_query/on_audio_query.dart' hide PlaylistModel;
 import 'package:punchy/models/song_custom_meta.dart';
 import 'package:punchy/theme/punchy_colors.dart';
+import 'package:punchy/widgets/song_cover_thumb.dart';
 import 'package:punchy/widgets/song_options_sheet.dart';
 
 class SearchTab extends StatefulWidget {
@@ -130,29 +131,23 @@ class _SearchTabState extends State<SearchTab> {
                   itemBuilder: (context, index) {
                     final song = filteredSongs[index];
                     final isCurrent = widget.currentSong?.id == song.id;
+
                     final labels = resolveSongLabels(
                       songId: song.id,
                       rawTitle: song.title,
                       rawArtist: song.artist,
-                      overrides: _customMetaById,
+                      overrides: _customMetaById, // antes: metaMap
                     );
 
                     return ListTile(
                       selected: isCurrent,
                       selectedTileColor: PunchyColors.pinkLight.withValues(alpha: 0.15),
-                      leading: QueryArtworkWidget(
-                        id: song.id,
-                        type: ArtworkType.AUDIO,
-                        artworkBorder: BorderRadius.circular(8),
-                        nullArtworkWidget: Container(
-                          width: 46,
-                          height: 46,
-                          decoration: BoxDecoration(
-                            color: PunchyColors.pinkLight.withValues(alpha: 0.25),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: const Icon(Icons.music_note, color: PunchyColors.pink),
-                        ),
+                      leading: SongCoverThumb(
+                        songId: song.id,
+                        customArtworkPath: _customMetaById[song.id]?.artworkPath,
+                        size: 48,
+                        radius: 8,
+                        iconSize: 22,
                       ),
                       title: Row(
                         children: [

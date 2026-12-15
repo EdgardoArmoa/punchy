@@ -153,14 +153,17 @@ class SongOptionsSheet {
     Future<void> Function(SongModel)? onRemoveFromPlaylist,
     void Function()? onPlaylistChanged,
   }) async {
-    showModalBottomSheet<void>(
+    final metaMap = await SongMetadataStorage.loadAll();
+    if (!context.mounted) return;
+
+    await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: const Color(0xFF1C1C1E),
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(18))),
       builder: (sheetContext) {
         final maxHeight = MediaQuery.of(sheetContext).size.height * 0.80;
-
+        final labels = resolveSongLabels(songId: song.id, rawTitle: song.title, rawArtist: song.artist, overrides: metaMap);
         return SafeArea(
           child: ConstrainedBox(
             constraints: BoxConstraints(maxHeight: maxHeight),
@@ -182,19 +185,12 @@ class SongOptionsSheet {
                         SizedBox(
                           width: 52,
                           height: 52,
-                          child: QueryArtworkWidget(
-                            id: song.id,
-                            type: ArtworkType.AUDIO,
-                            artworkBorder: BorderRadius.circular(8),
-                            nullArtworkWidget: Container(
-                              width: 52,
-                              height: 52,
-                              decoration: BoxDecoration(
-                                color: PunchyColors.pinkLight.withValues(alpha: 0.25),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: const Icon(Icons.music_note, color: PunchyColors.pink),
-                            ),
+                          child: SongCoverThumb(
+                            songId: song.id,
+                            customArtworkPath: metaMap[song.id]?.artworkPath,
+                            size: 48,
+                            radius: 8,
+                            iconSize: 22,
                           ),
                         ),
                         const SizedBox(width: 12),
@@ -203,14 +199,15 @@ class SongOptionsSheet {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                song.title,
+                                labels.songTitle,
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(color: PunchyColors.white, fontSize: 18, fontWeight: FontWeight.bold),
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                song.artist ?? 'Artista desconocido',
+                                '${labels.performer} ',
+                                // song.artist ?? 'Artista desconocido',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(color: PunchyColors.graySoft, fontSize: 13),
