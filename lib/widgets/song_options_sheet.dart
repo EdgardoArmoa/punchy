@@ -5,10 +5,10 @@ import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:on_audio_query/on_audio_query.dart' hide PlaylistModel;
 import 'package:path_provider/path_provider.dart';
-import 'package:punchy/models/playlist_model.dart'; // ajustá a tu ruta real
+import 'package:punchy/models/playlist_model.dart';
 import 'package:punchy/models/song_custom_meta.dart';
 import 'package:punchy/theme/punchy_colors.dart';
-import 'package:punchy/widgets/song_cover_thumb.dart'; // ajustá a tu ruta real
+import 'package:punchy/widgets/song_cover_thumb.dart';
 
 class SongOptionsSheet {
   SongOptionsSheet._();

@@ -4,10 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:on_audio_query/on_audio_query.dart' hide PlaylistModel;
 import 'package:punchy/models/playlist_model.dart';
+import 'package:punchy/services/backup_service.dart';
 import 'package:punchy/theme/punchy_colors.dart';
 
 // Método para editar el Nombre e Descripcion de PlayList
-
 Future<bool> showPlaylistEditInfoSheet({
   required BuildContext context,
   required PlaylistModel playlist,
@@ -57,7 +57,8 @@ Future<bool> showPlaylistEditInfoSheet({
     try {
       final picker = ImagePicker();
       final XFile? pickedFile = await picker.pickImage(source: source, imageQuality: 85, maxWidth: 1080);
-      return pickedFile?.path;
+      if (pickedFile == null) return null;
+      return await BackupService.persistImage(pickedFile.path);
     } catch (e) {
       if (!context.mounted) return null;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('No se pudo obtener la imagen: $e')));

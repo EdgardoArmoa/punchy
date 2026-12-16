@@ -5,11 +5,14 @@ import 'package:punchy/models/song_custom_meta.dart';
 import 'package:punchy/theme/punchy_colors.dart';
 import 'package:punchy/widgets/song_cover_thumb.dart';
 
+enum _SortBy { title, artist }
+
 class CreatePlaylistScreen extends StatefulWidget {
   final List<SongModel> songs;
+  final List<PlaylistModel> playlists;
   final VoidCallback? onPlaylistCreated;
 
-  const CreatePlaylistScreen({super.key, required this.songs, this.onPlaylistCreated});
+  const CreatePlaylistScreen({super.key, required this.songs, this.playlists = const [], this.onPlaylistCreated});
 
   @override
   State<CreatePlaylistScreen> createState() => _CreatePlaylistScreenState();
@@ -20,6 +23,11 @@ class _CreatePlaylistScreenState extends State<CreatePlaylistScreen> {
   final PlaylistStorage _storage = PlaylistStorage();
   final Set<int> _selectedSongIds = {};
   bool _isSaving = false;
+
+  // Estado de ordenamiento y filtro
+  _SortBy _sortBy = _SortBy.title;
+  bool _ascending = true;
+  bool _excludePlaylist = false;
 
   // Metadatos personalizados (nombre, artista, portada)
   Map<int, SongCustomMeta> _customMetaMap = <int, SongCustomMeta>{};
@@ -42,6 +50,90 @@ class _CreatePlaylistScreenState extends State<CreatePlaylistScreen> {
   void dispose() {
     _nameController.dispose();
     super.dispose();
+  }
+
+  String _normalize(String text) {
+    var result = text.toLowerCase().trim();
+    const from = 'áàäâéèëêíìïîóòöôúùüû';
+    const to = 'aaaaeeeeiiiioooouuuu';
+    for (var i = 0; i < from.length; i++) {
+      result = result.replaceAll(from[i], to[i]);
+    }
+    return result;
+  }
+
+  List<SongModel> _filterAndSort() {
+    final inPlaylists = _excludePlaylist ? widget.playlists.expand((p) => p.songIds).toSet() : <int>{};
+
+    final items = widget.songs.where((song) => !inPlaylists.contains(song.id)).map((song) {
+      final labels = resolveSongLabels(songId: song.id, rawTitle: song.title, rawArtist: song.artist, overrides: _customMetaMap);
+      final title = _normalize(labels.songTitle);
+      final key = _sortBy == _SortBy.title ? title : '${_normalize(labels.performer)}\u0000$title';
+      return (song: song, key: key);
+    }).toList();
+
+    items.sort((a, b) => _ascending ? a.key.compareTo(b.key) : b.key.compareTo(a.key));
+    return items.map((e) => e.song).toList();
+  }
+
+  void _selectSort(_SortBy sortBy) {
+    setState(() {
+      _ascending = _sortBy == sortBy ? !_ascending : true;
+      _sortBy = sortBy;
+    });
+  }
+
+  Widget _filterButton({required String label, required IconData icon, required bool active, required VoidCallback onTap}) {
+    final color = active ? PunchyColors.black : PunchyColors.white;
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: TextButton.icon(
+        onPressed: onTap,
+        icon: Icon(icon, size: 18, color: color),
+        label: Text(label, style: TextStyle(color: color, fontSize: 13)),
+        style: TextButton.styleFrom(
+          backgroundColor: active ? PunchyColors.pinkLight : const Color(0xFF333333),
+          shape: const StadiumBorder(),
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFilterBar() {
+    IconData sortIcon(_SortBy sortBy) {
+      if (_sortBy != sortBy) return Icons.unfold_more;
+      return _ascending ? Icons.arrow_downward : Icons.arrow_upward;
+    }
+
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.fromLTRB(0, 0, 0, 4),
+      child: Row(
+        children: [
+          _filterButton(
+            label: 'Título',
+            icon: sortIcon(_SortBy.title),
+            active: _sortBy == _SortBy.title,
+            onTap: () => _selectSort(_SortBy.title),
+          ),
+          _filterButton(
+            label: 'Artistas',
+            icon: sortIcon(_SortBy.artist),
+            active: _sortBy == _SortBy.artist,
+            onTap: () => _selectSort(_SortBy.artist),
+          ),
+          _filterButton(
+            label: 'Excluir Playlist',
+            icon: _excludePlaylist ? Icons.check : Icons.unfold_more,
+            active: _excludePlaylist,
+            onTap: () => setState(() {
+              _excludePlaylist = !_excludePlaylist;
+            }),
+          ),
+        ],
+      ),
+    );
   }
 
   void _toggleSong(int songId) {
@@ -109,6 +201,8 @@ class _CreatePlaylistScreenState extends State<CreatePlaylistScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final filteredSongs = _filterAndSort();
+
     return Padding(
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -138,12 +232,17 @@ class _CreatePlaylistScreenState extends State<CreatePlaylistScreen> {
             ),
           ),
           const SizedBox(height: 14),
+
+          // Barra de filtros directa en la Column (sin SliverToBoxAdapter)
+          _buildFilterBar(),
+
+          const SizedBox(height: 14),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               const Text(
                 'Seleccioná canciones',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: PunchyColors.black),
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: PunchyColors.white),
               ),
               Text(
                 '${_selectedSongIds.length} seleccionadas',
@@ -153,15 +252,20 @@ class _CreatePlaylistScreenState extends State<CreatePlaylistScreen> {
           ),
           const SizedBox(height: 8),
           Expanded(
-            child: widget.songs.isEmpty
-                ? const Center(
-                    child: Text('No hay canciones disponibles en el dispositivo.', style: TextStyle(color: Colors.black54)),
+            child: filteredSongs.isEmpty
+                ? Center(
+                    child: Text(
+                      widget.songs.isEmpty
+                          ? 'No hay canciones disponibles en el dispositivo.'
+                          : 'No hay temas disponibles con el filtro actual.',
+                      style: const TextStyle(color: PunchyColors.graySoft),
+                    ),
                   )
                 : ListView.separated(
-                    itemCount: widget.songs.length,
+                    itemCount: filteredSongs.length,
                     separatorBuilder: (_, __) => const SizedBox.shrink(),
                     itemBuilder: (context, index) {
-                      final song = widget.songs[index];
+                      final song = filteredSongs[index];
                       final isChecked = _selectedSongIds.contains(song.id);
 
                       final labels = resolveSongLabels(

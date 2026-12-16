@@ -176,8 +176,10 @@ class _HomeScreenState extends State<HomeScreen> {
         },
       ),
       PlaylistsTab(playlists: _playlists, onOpenPlaylist: _openPlaylist),
+
       CreatePlaylistScreen(
         songs: _songs,
+        playlists: _playlists,
         onPlaylistCreated: () async {
           await _loadPlaylists();
           setState(() {

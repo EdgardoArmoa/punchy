@@ -9,6 +9,8 @@ import 'package:punchy/widgets/playlist_grid_card.dart';
 import 'package:punchy/widgets/song_cover_thumb.dart';
 import 'package:punchy/widgets/song_options_sheet.dart';
 
+enum _SortBy { title, artist }
+
 class HomeTab extends StatefulWidget {
   final List<PlaylistModel> playlists;
   final ValueChanged<PlaylistModel> onOpenPlaylist;
@@ -56,7 +58,7 @@ class _HomeTabState extends State<HomeTab> {
     if (!mounted) return;
 
     setState(() {
-      _visibleSongCount = (_visibleSongCount + _pageSize).clamp(0, widget.songs.length);
+      _visibleSongCount = _visibleSongCount + _pageSize;
       _isLoadingMore = false;
     });
   }
@@ -64,12 +66,106 @@ class _HomeTabState extends State<HomeTab> {
   final ScrollController _scrollController = ScrollController();
   int _visibleSongCount = _pageSize;
 
-  List<SongModel> get _visibleSongs {
-    final end = _visibleSongCount.clamp(0, widget.songs.length);
-    return widget.songs.take(end).toList();
+  // Estáticos para conservar la elección al cambiar de pestaña
+  static _SortBy _sortBy = _SortBy.title;
+  static bool _ascending = true;
+  static bool _excludePlaylist = false;
+
+  // Lista ya filtrada y ordenada (se calcula en build)
+  List<SongModel> _sortedSongs = [];
+
+  List<SongModel> get _visibleSongs => _sortedSongs.take(_visibleSongCount).toList();
+
+  bool get _hasMoreSongs => _visibleSongCount < _sortedSongs.length;
+
+  // Para que "Á" se ordene junto a "A"
+  String _normalize(String text) {
+    var result = text.toLowerCase().trim();
+    const from = 'áàäâéèëêíìïîóòöôúùüû';
+    const to = 'aaaaeeeeiiiioooouuuu';
+    for (var i = 0; i < from.length; i++) {
+      result = result.replaceAll(from[i], to[i]);
+    }
+    return result;
   }
 
-  bool get _hasMoreSongs => _visibleSongCount < widget.songs.length;
+  List<SongModel> _filterAndSort() {
+    final inPlaylists = _excludePlaylist ? widget.playlists.expand((p) => p.songIds).toSet() : <int>{};
+
+    // Ordena por lo que se ve en pantalla, incluidas tus ediciones
+    final items = widget.songs.where((song) => !inPlaylists.contains(song.id)).map((song) {
+      final labels = resolveSongLabels(songId: song.id, rawTitle: song.title, rawArtist: song.artist, overrides: _customMetaMap);
+      final title = _normalize(labels.songTitle);
+      final key = _sortBy == _SortBy.title ? title : '${_normalize(labels.performer)}\u0000$title';
+      return (song: song, key: key);
+    }).toList();
+
+    items.sort((a, b) => _ascending ? a.key.compareTo(b.key) : b.key.compareTo(a.key));
+    return items.map((e) => e.song).toList();
+  }
+
+  void _selectSort(_SortBy sortBy) {
+    setState(() {
+      // Tocar el botón activo invierte el orden
+      _ascending = _sortBy == sortBy ? !_ascending : true;
+      _sortBy = sortBy;
+      _visibleSongCount = _pageSize;
+    });
+  }
+
+  Widget _filterButton({required String label, required IconData icon, required bool active, required VoidCallback onTap}) {
+    final color = active ? PunchyColors.black : PunchyColors.white;
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: TextButton.icon(
+        onPressed: onTap,
+        icon: Icon(icon, size: 18, color: color),
+        label: Text(label, style: TextStyle(color: color, fontSize: 13)),
+        style: TextButton.styleFrom(
+          backgroundColor: active ? PunchyColors.pinkLight : const Color(0xFF333333),
+          shape: const StadiumBorder(),
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFilterBar() {
+    IconData sortIcon(_SortBy sortBy) {
+      if (_sortBy != sortBy) return Icons.unfold_more;
+      return _ascending ? Icons.arrow_downward : Icons.arrow_upward;
+    }
+
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.fromLTRB(16, 0, 8, 10),
+      child: Row(
+        children: [
+          _filterButton(
+            label: 'Título',
+            icon: sortIcon(_SortBy.title),
+            active: _sortBy == _SortBy.title,
+            onTap: () => _selectSort(_SortBy.title),
+          ),
+          _filterButton(
+            label: 'Artistas',
+            icon: sortIcon(_SortBy.artist),
+            active: _sortBy == _SortBy.artist,
+            onTap: () => _selectSort(_SortBy.artist),
+          ),
+          _filterButton(
+            label: 'Excluir Playlist',
+            icon: _excludePlaylist ? Icons.check : Icons.unfold_more,
+            active: _excludePlaylist,
+            onTap: () => setState(() {
+              _excludePlaylist = !_excludePlaylist;
+              _visibleSongCount = _pageSize;
+            }),
+          ),
+        ],
+      ),
+    );
+  }
 
   void _onScroll() {
     if (!_scrollController.hasClients || !_hasMoreSongs) return;
@@ -94,17 +190,8 @@ class _HomeTabState extends State<HomeTab> {
   @override
   void initState() {
     super.initState();
-    _visibleSongCount = _pageSize.clamp(0, widget.songs.length);
     _scrollController.addListener(_onScroll);
     _loadCustomMeta();
-  }
-
-  @override
-  void didUpdateWidget(covariant HomeTab oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.songs.length != widget.songs.length) {
-      _visibleSongCount = _pageSize.clamp(0, widget.songs.length);
-    }
   }
 
   @override
@@ -116,6 +203,7 @@ class _HomeTabState extends State<HomeTab> {
 
   @override
   Widget build(BuildContext context) {
+    _sortedSongs = _filterAndSort();
     final visibleSongs = _visibleSongs;
 
     final int maxAllowed = 6; // o 8, el tope que prefieras en Inicio
@@ -259,6 +347,8 @@ class _HomeTabState extends State<HomeTab> {
             ),
           ),
 
+        SliverToBoxAdapter(child: _buildFilterBar()),
+
         SliverToBoxAdapter(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
@@ -269,20 +359,23 @@ class _HomeTabState extends State<HomeTab> {
                   'Recientes',
                   style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: PunchyColors.white),
                 ),
-                Text('${widget.songs.length} temas', style: const TextStyle(color: PunchyColors.graySoft, fontSize: 12)),
+                Text('${_sortedSongs.length} temas', style: const TextStyle(color: PunchyColors.graySoft, fontSize: 12)),
               ],
             ),
           ),
         ),
 
         // 2. Lista de canciones o mensaje vacío
-        if (widget.songs.isEmpty)
-          const SliverFillRemaining(
+        if (_sortedSongs.isEmpty)
+          SliverFillRemaining(
             hasScrollBody: false,
             child: Center(
               child: Padding(
-                padding: EdgeInsets.all(24),
-                child: Text('No se encontraron canciones en el dispositivo.', style: TextStyle(color: PunchyColors.graySoft)),
+                padding: const EdgeInsets.all(24),
+                child: Text(
+                  widget.songs.isEmpty ? 'No se encontraron canciones en el dispositivo.' : 'Todos los temas ya están en una playlist.',
+                  style: const TextStyle(color: PunchyColors.graySoft),
+                ),
               ),
             ),
           )
@@ -298,6 +391,7 @@ class _HomeTabState extends State<HomeTab> {
                 final labels = resolveSongLabels(songId: song.id, rawTitle: song.title, rawArtist: song.artist, overrides: _customMetaMap);
 
                 return Column(
+                  key: ValueKey(song.id),
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     ListTile(
