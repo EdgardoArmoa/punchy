@@ -2,18 +2,23 @@
     xmlns:tools="http://schemas.android.com/tools"
     package="com.punchy.app">
 
+    <!-- Android 13 (API 33) y superiores -->
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+    <!-- Android 12 y anteriores -->
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
 
+    <!-- Acceso a internet: Flutter solo lo agrega solo en debug/profile, en release hay que declararlo -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
+    <!-- Reproducción en segundo plano / Android Auto -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
-    <uses-feature android:name="android.hardware.type.automotive" android:required="false" />   
+    <!-- Igual que RiMusic: no exige hardware de auto, pero lo declara compatible -->
+    <uses-feature android:name="android.hardware.type.automotive" android:required="false" />
 
     <application
         android:label="Punchy"
@@ -62,6 +67,13 @@
                 <action android:name="android.intent.action.MEDIA_BUTTON" />
             </intent-filter>
         </receiver>
+
+        <!-- Carátulas para Android Auto (otro proceso necesita un content:// para leerlas) -->
+        <provider
+            android:name=".PunchyArtProvider"
+            android:authorities="com.punchy.app.art"
+            android:exported="true"
+            android:grantUriPermissions="false" />
 
         <!-- Declara a Punchy como app de música para Android Auto -->
         <meta-data
