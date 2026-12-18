@@ -182,6 +182,7 @@ Future<bool> showPlaylistEditInfoSheet({
                         ],
                       ),
                     ),
+                    const SizedBox(height: 180),
                   ],
                 ),
               ],

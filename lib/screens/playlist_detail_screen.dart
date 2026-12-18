@@ -132,46 +132,6 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
     });
   }
 
-  // void _subscribeToPlayer() {
-  //   _playerStateSub?.cancel();
-  //   final player = _player;
-
-  //   _playerStateSub = player.playerStateStream.listen((state) async {
-  //     if (!mounted) return;
-  //     if (!identical(player, _player)) return; // ignorar el reproductor que ya no es el activo
-
-  //     setState(() {
-  //       _isPlaying = state.playing;
-  //     });
-
-  //     if (state.processingState != ProcessingState.completed) return;
-
-  //     final activeSong = _currentSong;
-  //     if (activeSong == null) return;
-
-  //     final queue = _playlistSongs;
-  //     final inThisPlaylist = queue.any((s) => s.id == activeSong.id);
-  //     if (!inThisPlaylist) return;
-
-  //     final nextSong = await PlaybackQueueHelper.handleTrackCompleted(
-  //       player: player,
-  //       queue: queue,
-  //       currentSong: activeSong,
-  //       shuffleEnabled: player.shuffleModeEnabled,
-  //       loopMode: player.loopMode,
-  //     );
-
-  //     if (!mounted || nextSong == null) return;
-  //     if (!identical(player, _player)) return;
-
-  //     setState(() {
-  //       _currentSong = nextSong;
-  //       _isPlaying = true;
-  //     });
-  //     widget.onSongSelected.call(nextSong);
-  //   });
-  // }
-
   void _onActivePlayerChanged() {
     if (!mounted) return;
     _subscribeToPlayer();
@@ -320,6 +280,7 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
     return '$minutes:${seconds.toString().padLeft(2, '0')}';
   }
 
+  // Ejecuta el MiniPlayer
   Future<void> _playSong(BuildContext context, SongModel song) async {
     if (song.uri == null || song.uri!.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Esta canción no tiene una ruta de audio válida.')));
@@ -668,7 +629,8 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
                                   song: song,
                                   currentPlaylist: widget.playlist,
                                   onRemoveFromPlaylist: _removeSongFromPlaylist,
-                                  onPlaylistChanged: () {
+                                  onPlaylistChanged: () async {
+                                    await _loadCustomMeta();
                                     if (mounted) {
                                       setState(() {});
                                     }

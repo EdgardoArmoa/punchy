@@ -22,9 +22,7 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  // El reproductor, el crossfade, la cola y la biblioteca viven en el motor
-  // (singleton), no en esta pantalla. Así siguen funcionando aunque la
-  // pantalla se destruya y Android Auto puede usarlos con la app cerrada.
+  final FocusNode _searchFocusNode = FocusNode();
   final PlaybackEngine _engine = PlaybackEngine.instance;
 
   int _currentIndex = 0;
@@ -59,6 +57,8 @@ class _HomeScreenState extends State<HomeScreen> {
     _engine.currentSongNotifier.removeListener(_onEngineChanged);
     _engine.isPlayingNotifier.removeListener(_onEngineChanged);
     _searchController.dispose();
+
+    _searchFocusNode.dispose();
     super.dispose();
   }
 
@@ -155,6 +155,7 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
       SearchTab(
         searchController: _searchController,
+        focusNode: _searchFocusNode,
         searchQuery: _searchQuery,
         onSearchChanged: (value) {
           setState(() {
@@ -224,16 +225,27 @@ class _HomeScreenState extends State<HomeScreen> {
               queue: _queue,
               onSongChanged: _engine.setNowPlaying,
             ),
-          PunchyBottomNav(
-            currentIndex: _currentIndex,
-            onTap: (index) {
-              setState(() {
-                _currentIndex = index;
-              });
-            },
-          ),
+          PunchyBottomNav(currentIndex: _currentIndex, onTap: _selectTab),
         ],
       ),
     );
+  }
+
+  // Helper
+  void _selectTab(int index) {
+    setState(() {
+      _currentIndex = index;
+    });
+    if (index == 1) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        Future.delayed(const Duration(milliseconds: 60), () {
+          if (!mounted || _currentIndex != 1) return;
+          FocusScope.of(context).requestFocus(_searchFocusNode);
+          _searchFocusNode.requestFocus();
+        });
+      });
+    } else {
+      _searchFocusNode.unfocus();
+    }
   }
 }

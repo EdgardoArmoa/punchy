@@ -283,7 +283,10 @@ class SongOptionsSheet {
                     onTap: () async {
                       Navigator.of(sheetContext).pop();
                       if (!context.mounted) return;
-                      await _openEditSongMetadataModal(context, song);
+                      final updated = await _openEditSongMetadataModal(context, song);
+                      if (updated && context.mounted) {
+                        onPlaylistChanged?.call();
+                      }
                     },
                   ),
                   ListTile(
@@ -392,7 +395,7 @@ Future<bool> _deleteAudioFileFromStorage(SongModel song) async {
 }
 
 // Modal para Modificar los METADATOS DEL ARCHIVO DE AUDIO
-Future<void> _openEditSongMetadataModal(BuildContext context, SongModel song) async {
+Future<bool> _openEditSongMetadataModal(BuildContext context, SongModel song) async {
   final allMeta = await SongMetadataStorage.loadAll();
   final existing = allMeta[song.id];
   final initial = resolveSongLabels(songId: song.id, rawTitle: song.title, rawArtist: song.artist, overrides: allMeta);
@@ -400,8 +403,9 @@ Future<void> _openEditSongMetadataModal(BuildContext context, SongModel song) as
   final titleController = TextEditingController(text: existing?.title ?? initial.songTitle);
   final artistController = TextEditingController(text: existing?.artist ?? initial.performer);
   String? draftArtworkPath = existing?.artworkPath;
+  bool changed = false;
 
-  if (!context.mounted) return;
+  if (!context.mounted) return false;
 
   await showModalBottomSheet<void>(
     context: context,
@@ -505,6 +509,7 @@ Future<void> _openEditSongMetadataModal(BuildContext context, SongModel song) as
                         FocusManager.instance.primaryFocus?.unfocus();
                         setModalState(() => draftArtworkPath = null);
                         await SongMetadataStorage.saveForSong(song.id, const SongCustomMeta(title: null, artist: null, artworkPath: null));
+                        changed = true;
                         if (modalContext.mounted) {
                           Navigator.of(modalContext).pop();
                         }
@@ -528,6 +533,7 @@ Future<void> _openEditSongMetadataModal(BuildContext context, SongModel song) as
                           song.id,
                           SongCustomMeta(title: titleController.text, artist: artistController.text, artworkPath: draftArtworkPath),
                         );
+                        changed = true;
                         if (modalContext.mounted) {
                           Navigator.of(modalContext).pop();
                         }
@@ -549,6 +555,8 @@ Future<void> _openEditSongMetadataModal(BuildContext context, SongModel song) as
     titleController.dispose();
     artistController.dispose();
   });
+
+  return changed;
 }
 
 // PICK Modelos para cargar magen de portada del tema

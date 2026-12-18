@@ -103,16 +103,17 @@ flutter:
 #E246AB 
 flutter_native_splash:
   color: "#E246AB"
+  color_dark: "#000000"
   image: "assets/logo-light.png"
+  image_dark: "assets/logo-light.png"
 
   android_12:
+    color: "#E246AB"
+    color_dark: "#000000"
     image: "assets/logo-light.png"
-    color: "#FEFEFE"
-    icon_background_color: "#FEFEFE"
-    
-    image_dark: "assets/logo-dark.png"
-    color_dark: "#FEFEFE"
-    icon_background_color_dark: "#FEFEFE"
+    image_dark: "assets/logo-light.png"
+    icon_background_color: "#FFFFFF"
+    icon_background_color_dark: "#FFFFFF"
 
 flutter_icons:
   android: true

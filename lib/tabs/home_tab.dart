@@ -43,6 +43,30 @@ class HomeTab extends StatefulWidget {
   State<HomeTab> createState() => _HomeTabState();
 }
 
+// Delegado para el header pegajoso
+class _StickyFilterBarDelegate extends SliverPersistentHeaderDelegate {
+  final double height;
+  final Widget child;
+
+  _StickyFilterBarDelegate({required this.height, required this.child});
+
+  @override
+  double get minExtent => height;
+
+  @override
+  double get maxExtent => height;
+
+  @override
+  Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) {
+    return Container(color: PunchyColors.black, alignment: Alignment.centerLeft, child: child);
+  }
+
+  @override
+  bool shouldRebuild(covariant _StickyFilterBarDelegate oldDelegate) {
+    return oldDelegate.height != height || oldDelegate.child != child;
+  }
+}
+
 class _HomeTabState extends State<HomeTab> {
   // Paginador Infinito
   static const int _pageSize = 50;
@@ -138,7 +162,7 @@ class _HomeTabState extends State<HomeTab> {
 
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.fromLTRB(16, 0, 8, 10),
+      padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
       child: Row(
         children: [
           _filterButton(
@@ -347,7 +371,8 @@ class _HomeTabState extends State<HomeTab> {
             ),
           ),
 
-        SliverToBoxAdapter(child: _buildFilterBar()),
+        // Botonera para filtrar la lista de musicas
+        SliverPersistentHeader(pinned: true, delegate: _StickyFilterBarDelegate(height: 54, child: _buildFilterBar())),
 
         SliverToBoxAdapter(
           child: Padding(
@@ -381,28 +406,28 @@ class _HomeTabState extends State<HomeTab> {
           )
         else
           SliverPadding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: const EdgeInsets.fromLTRB(10, 0, 10, 100),
             sliver: SliverList(
               delegate: SliverChildBuilderDelegate((context, index) {
                 _requestMoreSongsIfNeeded(index, visibleSongs.length);
-
                 final song = visibleSongs[index];
                 final isCurrent = widget.currentSong?.id == song.id;
                 final labels = resolveSongLabels(songId: song.id, rawTitle: song.title, rawArtist: song.artist, overrides: _customMetaMap);
-
                 return Column(
                   key: ValueKey(song.id),
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     ListTile(
+                      dense: true,
+                      visualDensity: const VisualDensity(horizontal: 0, vertical: 0),
                       selected: isCurrent,
                       selectedTileColor: PunchyColors.pinkLight.withValues(alpha: 0.15),
-                      contentPadding: const EdgeInsets.symmetric(vertical: 4),
+                      contentPadding: const EdgeInsets.symmetric(vertical: 0),
                       leading: SongCoverThumb(
                         songId: song.id,
                         customArtworkPath: _customMetaMap[song.id]?.artworkPath,
                         size: 48,
-                        radius: 8,
+                        radius: 6,
                         iconSize: 22,
                       ),
                       title: Row(
@@ -437,7 +462,17 @@ class _HomeTabState extends State<HomeTab> {
                         tooltip: 'Opciones del tema',
                         icon: const Icon(Icons.more_vert, color: PunchyColors.graySoft),
                         onPressed: () async {
-                          await SongOptionsSheet.show(context: context, song: song, onPlaylistChanged: widget.onPlaylistChanged);
+                          await SongOptionsSheet.show(
+                            context: context,
+                            song: song,
+                            onPlaylistChanged: () async {
+                              await _loadCustomMeta();
+                              widget.onPlaylistChanged?.call();
+                              if (mounted) {
+                                setState(() {});
+                              }
+                            },
+                          );
                           await _loadCustomMeta();
                         },
                       ),

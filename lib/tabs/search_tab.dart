@@ -7,6 +7,7 @@ import 'package:punchy/widgets/song_options_sheet.dart';
 
 class SearchTab extends StatefulWidget {
   final TextEditingController searchController;
+  final FocusNode? focusNode;
   final String searchQuery;
   final ValueChanged<String> onSearchChanged;
   final VoidCallback onClearSearch;
@@ -27,6 +28,7 @@ class SearchTab extends StatefulWidget {
     required this.isPlaying,
     required this.onSongTap,
     this.onPlaylistChanged,
+    this.focusNode,
   });
 
   @override
@@ -83,6 +85,7 @@ class _SearchTabState extends State<SearchTab> {
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
           child: TextField(
             controller: widget.searchController,
+            focusNode: widget.focusNode,
             style: const TextStyle(color: PunchyColors.white),
             onChanged: widget.onSearchChanged,
             decoration: InputDecoration(
@@ -125,7 +128,7 @@ class _SearchTabState extends State<SearchTab> {
                   ),
                 )
               : ListView.separated(
-                  // padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                   itemCount: filteredSongs.length,
                   separatorBuilder: (_, __) => const SizedBox.shrink(),
                   itemBuilder: (context, index) {
@@ -136,7 +139,7 @@ class _SearchTabState extends State<SearchTab> {
                       songId: song.id,
                       rawTitle: song.title,
                       rawArtist: song.artist,
-                      overrides: _customMetaById, // antes: metaMap
+                      overrides: _customMetaById,
                     );
 
                     return ListTile(
@@ -187,7 +190,8 @@ class _SearchTabState extends State<SearchTab> {
                           await SongOptionsSheet.show(
                             context: context,
                             song: song,
-                            onPlaylistChanged: () {
+                            onPlaylistChanged: () async {
+                              await _loadCustomMetadata();
                               widget.onPlaylistChanged?.call();
                               if (mounted) {
                                 setState(() {});

@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:on_audio_query/on_audio_query.dart' hide PlaylistModel;
 import 'package:punchy/models/playlist_model.dart';
+import 'package:punchy/services/playback_engine.dart';
 import 'package:punchy/theme/punchy_colors.dart';
+import 'package:punchy/widgets/mini_player.dart';
 
+// Editar Lista - Ordenar manualmente los temas dentro de un Playlist
 class EditPlaylistScreen extends StatefulWidget {
   final PlaylistModel playlist;
   final List<SongModel> songs;
@@ -14,6 +17,8 @@ class EditPlaylistScreen extends StatefulWidget {
 }
 
 class _EditPlaylistScreenState extends State<EditPlaylistScreen> {
+  final PlaybackEngine _engine = PlaybackEngine.instance;
+
   late List<SongModel> _workingSongs;
   bool _isSaving = false;
   bool _hasChanges = false;
@@ -22,6 +27,19 @@ class _EditPlaylistScreenState extends State<EditPlaylistScreen> {
   void initState() {
     super.initState();
     _workingSongs = List<SongModel>.from(widget.songs);
+    _engine.currentSongNotifier.addListener(_onEngineChanged);
+    _engine.isPlayingNotifier.addListener(_onEngineChanged);
+  }
+
+  @override
+  void dispose() {
+    _engine.currentSongNotifier.removeListener(_onEngineChanged);
+    _engine.isPlayingNotifier.removeListener(_onEngineChanged);
+    super.dispose();
+  }
+
+  void _onEngineChanged() {
+    if (mounted) setState(() {});
   }
 
   void _removeSongAt(int index) {
@@ -40,6 +58,17 @@ class _EditPlaylistScreenState extends State<EditPlaylistScreen> {
       _workingSongs.insert(newIndex, moved);
       _hasChanges = true;
     });
+  }
+
+  Future<void> _playSong(SongModel song) async {
+    try {
+      // Actualiza la cola activa al orden actual en edición y reproduce el tema
+      _engine.setActiveQueue(List<SongModel>.from(_workingSongs), widget.playlist.name);
+      await _engine.playSong(song);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('No se pudo reproducir el tema: $e')));
+    }
   }
 
   Future<void> _saveChanges() async {
@@ -63,6 +92,9 @@ class _EditPlaylistScreenState extends State<EditPlaylistScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final currentSong = _engine.currentSong;
+    final isPlaying = _engine.isPlaying;
+
     return Scaffold(
       backgroundColor: PunchyColors.black,
       appBar: AppBar(
@@ -70,7 +102,7 @@ class _EditPlaylistScreenState extends State<EditPlaylistScreen> {
         surfaceTintColor: Colors.transparent,
         foregroundColor: PunchyColors.white,
         leading: IconButton(tooltip: 'Volver', icon: const Icon(Icons.arrow_back), onPressed: () => Navigator.of(context).pop(false)),
-        title: Text('Editar lista', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+        title: const Text('Editar lista', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
         actions: [
           TextButton(
             onPressed: (_hasChanges && !_isSaving) ? _saveChanges : null,
@@ -109,7 +141,7 @@ class _EditPlaylistScreenState extends State<EditPlaylistScreen> {
               )
             : ReorderableListView.builder(
                 buildDefaultDragHandles: false,
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                padding: const EdgeInsets.only(bottom: 34),
                 itemCount: _workingSongs.length,
                 onReorder: _onReorder,
                 proxyDecorator: (child, index, animation) {
@@ -117,9 +149,10 @@ class _EditPlaylistScreenState extends State<EditPlaylistScreen> {
                 },
                 itemBuilder: (context, index) {
                   final song = _workingSongs[index];
+                  final isCurrent = currentSong?.id == song.id;
 
                   return ListTile(
-                    key: ValueKey('edit_song_${song.id}_$index'),
+                    key: ValueKey(song.id),
                     contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                     leading: Row(
                       mainAxisSize: MainAxisSize.min,
@@ -150,7 +183,7 @@ class _EditPlaylistScreenState extends State<EditPlaylistScreen> {
                       song.title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: PunchyColors.white),
+                      style: TextStyle(color: isCurrent ? PunchyColors.pink : PunchyColors.white),
                     ),
                     subtitle: Text(
                       song.artist ?? 'Artista desconocido',
@@ -165,10 +198,27 @@ class _EditPlaylistScreenState extends State<EditPlaylistScreen> {
                         child: Icon(Icons.drag_handle, color: PunchyColors.graySoft),
                       ),
                     ),
+                    onTap: () => _playSong(song),
                   );
                 },
               ),
       ),
+      bottomNavigationBar: currentSong == null
+          ? null
+          : SafeArea(
+              child: MiniPlayer(
+                song: currentSong,
+                isPlaying: isPlaying,
+                onTogglePlayPause: _engine.togglePlayPause,
+                onSkipNext: _engine.skipNext,
+                audioPlayer: _engine.activePlayer,
+                activePlayerListenable: _engine.crossfade.activePlayerListenable,
+                currentSongListenable: _engine.currentSongNotifier,
+                sourceLabel: _engine.activeQueueLabel ?? widget.playlist.name,
+                queue: _engine.queue.isNotEmpty ? _engine.queue : _workingSongs,
+                onSongChanged: _engine.setNowPlaying,
+              ),
+            ),
     );
   }
 }
