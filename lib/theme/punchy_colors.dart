@@ -17,6 +17,10 @@ class PunchyColors {
   static const Color cardAmber = Color(0xFFB86B19);
   static const Color cardCoralRed = Color(0xFFC92A2A);
   static const Color cardTeal = Color(0xFF2B8A78);
+  static const Color cardGray = Color(0xFF6B6B6B);
+  static const Color cardFuxy = Color(0xFFDD01AA);
+  static const Color cardBlueElectric = Color(0xFF0847BD);
+  static const Color cardGreen = Color(0xFF006930);
 
   static const List<Color> playlistCardPalette = [
     cardSteelBlue,
@@ -27,10 +31,20 @@ class PunchyColors {
     cardCoralRed,
     pink,
     cardTeal,
+    cardGray,
+    cardBlueElectric,
+    cardGreen,
   ];
+  // Aleatorio
+  // static Color playlistCardColor(String playlistId, int fallbackIndex) {
+  //   final seed = playlistId.isNotEmpty ? playlistId.codeUnits.fold<int>(0, (acc, code) => acc + code) : fallbackIndex;
+  //   return playlistCardPalette[seed.abs() % playlistCardPalette.length];
+  // }
 
+  // Secuencial
   static Color playlistCardColor(String playlistId, int fallbackIndex) {
-    final seed = playlistId.isNotEmpty ? playlistId.codeUnits.fold<int>(0, (acc, code) => acc + code) : fallbackIndex;
-    return playlistCardPalette[seed.abs() % playlistCardPalette.length];
+    if (playlistCardPalette.isEmpty) return pink;
+    final index = fallbackIndex < 0 ? 0 : fallbackIndex;
+    return playlistCardPalette[index % playlistCardPalette.length];
   }
 }

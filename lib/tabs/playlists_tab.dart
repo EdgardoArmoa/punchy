@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:on_audio_query/on_audio_query.dart' hide PlaylistModel;
 import 'package:punchy/models/playlist_model.dart';
 import 'package:punchy/theme/punchy_colors.dart';
 import 'package:punchy/widgets/playlist_grid_card.dart';
@@ -6,8 +7,10 @@ import 'package:punchy/widgets/playlist_grid_card.dart';
 class PlaylistsTab extends StatelessWidget {
   final List<PlaylistModel> playlists;
   final ValueChanged<PlaylistModel> onOpenPlaylist;
+  final SongModel? currentSong;
+  final bool isPlaying;
 
-  const PlaylistsTab({super.key, required this.playlists, required this.onOpenPlaylist});
+  const PlaylistsTab({super.key, required this.playlists, required this.onOpenPlaylist, this.currentSong, this.isPlaying = false});
 
   @override
   Widget build(BuildContext context) {
@@ -37,7 +40,16 @@ class PlaylistsTab extends StatelessWidget {
             ),
             delegate: SliverChildBuilderDelegate((context, index) {
               final playlist = playlists[index];
-              return PlaylistGridCard(playlist: playlist, index: index, onTap: () => onOpenPlaylist(playlist));
+              final song = currentSong;
+              final isCurrent = song != null && playlist.songIds.contains(song.id);
+
+              return PlaylistGridCard(
+                playlist: playlist,
+                index: index,
+                isCurrent: isCurrent,
+                isPlaying: isPlaying,
+                onTap: () => onOpenPlaylist(playlist),
+              );
             }, childCount: playlists.length),
           ),
         ),

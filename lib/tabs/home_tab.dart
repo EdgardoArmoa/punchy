@@ -447,7 +447,11 @@ class _HomeTabState extends State<HomeTab> {
                               labels.songTitle,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: TextStyle(color: isCurrent ? PunchyColors.pink : PunchyColors.white, fontWeight: FontWeight.normal),
+                              style: TextStyle(
+                                color: isCurrent ? PunchyColors.pink : PunchyColors.white,
+                                fontWeight: FontWeight.normal,
+                                fontSize: 16,
+                              ),
                             ),
                           ),
                         ],

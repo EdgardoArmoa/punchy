@@ -139,12 +139,31 @@ class BackupService {
     final storage = PlaylistStorage();
     final current = await storage.loadPlaylists();
     final imported = <PlaylistModel>[];
+
     for (final raw in data['playlists'] as List) {
       final map = Map<String, dynamic>.from(raw as Map);
       map['coverPath'] = await restoreCover(map['coverPath']);
-      map['songIds'] = (map['songIds'] as List).map((e) => mapId(e as int)).whereType<int>().toList();
+
+      final seen = <int>{};
+      final mappedSongIds = <int>[];
+      for (final rawId in map['songIds'] as List) {
+        final mapped = mapId(rawId as int);
+        if (mapped != null && seen.add(mapped)) {
+          mappedSongIds.add(mapped);
+        }
+      }
+      map['songIds'] = mappedSongIds;
+
       imported.add(PlaylistModel.fromMap(map));
     }
+
+    // for (final raw in data['playlists'] as List) {
+    //   final map = Map<String, dynamic>.from(raw as Map);
+    //   map['coverPath'] = await restoreCover(map['coverPath']);
+    //   map['songIds'] = (map['songIds'] as List).map((e) => mapId(e as int)).whereType<int>().toList();
+    //   imported.add(PlaylistModel.fromMap(map));
+    // }
+
     final importedIds = imported.map((p) => p.id).toSet();
     await storage.savePlaylists([...imported, ...current.where((p) => !importedIds.contains(p.id))]);
 

@@ -176,7 +176,7 @@ class _HomeScreenState extends State<HomeScreen> {
           _loadPlaylists();
         },
       ),
-      PlaylistsTab(playlists: _playlists, onOpenPlaylist: _openPlaylist),
+      PlaylistsTab(playlists: _playlists, onOpenPlaylist: _openPlaylist, currentSong: _currentSong, isPlaying: _isPlaying),
 
       CreatePlaylistScreen(
         songs: _songs,
