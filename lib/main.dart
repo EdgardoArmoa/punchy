@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:punchy/screens/splash_screen.dart';
 import 'package:punchy/services/punchy_audio_handler.dart';
 

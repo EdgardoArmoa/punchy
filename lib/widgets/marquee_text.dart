@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Texto de una línea que, si no entra completo, se desplaza de derecha a izquierda
 /// en bucle continuo: el principio del texto vuelve a aparecer después de un espacio.

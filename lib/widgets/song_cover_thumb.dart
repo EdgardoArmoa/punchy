@@ -1,8 +1,9 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:on_audio_query/on_audio_query.dart';
 import 'package:punchy/theme/punchy_colors.dart';
+
 // importá tu archivo de PunchyColors
 
 class SongCoverThumb extends StatelessWidget {

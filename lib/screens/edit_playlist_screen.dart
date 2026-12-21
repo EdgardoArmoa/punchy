@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:on_audio_query/on_audio_query.dart' hide PlaylistModel;
 import 'package:punchy/models/playlist_model.dart';
 import 'package:punchy/services/playback_engine.dart';
@@ -143,7 +143,7 @@ class _EditPlaylistScreenState extends State<EditPlaylistScreen> {
                 buildDefaultDragHandles: false,
                 padding: const EdgeInsets.only(bottom: 34),
                 itemCount: _workingSongs.length,
-                onReorder: _onReorder,
+                onReorderItem: _onReorder,
                 proxyDecorator: (child, index, animation) {
                   return Material(color: const Color(0xFF221D22), elevation: 6, borderRadius: BorderRadius.circular(10), child: child);
                 },

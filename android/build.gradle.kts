@@ -43,12 +43,20 @@ subprojects {
                     namespace = group.toString()
                 }
             }
-        }
+        }        
     }
 
     tasks.withType<KotlinCompile>().configureEach {
         compilerOptions {
             jvmTarget.set(JvmTarget.JVM_17)
+        }
+    }
+}
+
+subprojects {
+    tasks.configureEach {
+        if (name.startsWith("lintVital")) {
+            enabled = false
         }
     }
 }

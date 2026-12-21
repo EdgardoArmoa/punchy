@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:on_audio_query/on_audio_query.dart' hide PlaylistModel;
 import 'package:punchy/models/playlist_model.dart';
 import 'package:punchy/models/song_custom_meta.dart';

@@ -1,6 +1,7 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:punchy/models/crossfade_settings.dart';
 import 'package:punchy/theme/punchy_colors.dart';
+
 // Ajustá la ruta si PunchyColors o CrossfadeSettings están en otra carpeta:
 // import 'package:punchy/models/crossfade_settings.dart';
 // import 'package:punchy/theme/punchy_colors.dart';
@@ -120,7 +121,7 @@ class _CrossfadeSettingsScreenState extends State<CrossfadeSettingsScreen> {
                           const SizedBox(width: 12),
                           Switch(
                             value: _enabled,
-                            activeColor: PunchyColors.black,
+                            activeThumbColor: PunchyColors.black,
                             activeTrackColor: PunchyColors.pink,
                             onChanged: _onToggleEnabled,
                           ),

@@ -96,7 +96,7 @@ class BackupService {
   /// Devuelve null si el usuario cancela. Combina la copia con lo que ya existe.
   static Future<ImportResult?> importBackup() async {
     final picked = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['zip']);
-    final path = picked?.files.single.path;
+    final path = picked.isEmpty ? null : picked.first.path;
     if (path == null) return null;
 
     final archive = ZipDecoder().decodeBytes(await File(path).readAsBytes());
@@ -156,13 +156,6 @@ class BackupService {
 
       imported.add(PlaylistModel.fromMap(map));
     }
-
-    // for (final raw in data['playlists'] as List) {
-    //   final map = Map<String, dynamic>.from(raw as Map);
-    //   map['coverPath'] = await restoreCover(map['coverPath']);
-    //   map['songIds'] = (map['songIds'] as List).map((e) => mapId(e as int)).whereType<int>().toList();
-    //   imported.add(PlaylistModel.fromMap(map));
-    // }
 
     final importedIds = imported.map((p) => p.id).toSet();
     await storage.savePlaylists([...imported, ...current.where((p) => !importedIds.contains(p.id))]);

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:punchy/theme/punchy_colors.dart';
 
 class NewAppBar extends StatelessWidget implements PreferredSizeWidget {

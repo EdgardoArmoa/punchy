@@ -23,15 +23,61 @@ Future<void> initPunchyAudio() async {
   );
 }
 
+// -----------------------------------------------------------------------------
+// Utilidades de texto para ordenar y agrupar
+// -----------------------------------------------------------------------------
+
+/// Minúsculas y sin tildes, para ordenar y agrupar ("Ángel" junto a "Angel").
+String _fold(String input) {
+  const from = 'áàäâãåéèëêíìïîóòöôõúùüûñç';
+  const to = 'aaaaaaeeeeiiiiooooouuuunc';
+  final buffer = StringBuffer();
+  for (final rune in input.toLowerCase().trim().runes) {
+    final ch = String.fromCharCode(rune);
+    final i = from.indexOf(ch);
+    buffer.write(i >= 0 ? to[i] : ch);
+  }
+  return buffer.toString();
+}
+
+/// Letra inicial de una clave ya plegada con [_fold]. Números y símbolos van a '#'.
+String _letterOf(String foldedKey) {
+  final t = foldedKey.replaceFirst(RegExp(r'^[^a-z0-9]+'), '');
+  if (t.isEmpty) return '#';
+  final c = t[0];
+  return RegExp(r'[a-z]').hasMatch(c) ? c.toUpperCase() : '#';
+}
+
+/// Un tema con sus textos ya resueltos (nombre e intérprete editados por el usuario).
+class _Entry {
+  final SongModel song;
+  final String title;
+  final String artist;
+  final String titleKey;
+
+  _Entry(this.song, this.title, this.artist) : titleKey = _fold(title);
+}
+
+/// Un artista o un álbum con sus temas.
+class _Group {
+  final String key;
+  final String name;
+  final List<_Entry> entries = [];
+
+  _Group(this.key, this.name);
+}
+
 /// Puente entre [PlaybackEngine] y Android (notificación, pantalla de bloqueo,
 /// Android Auto). No reproduce nada por su cuenta: solo traduce.
 class PunchyAudioHandler extends BaseAudioHandler with SeekHandler {
   /// Android Auto recorta las listas largas; mantenemos un tope razonable.
+  /// Si una lista tiene más elementos, se divide por letra inicial.
   static const int autoListLimit = 100;
 
   static const String _songsId = 'songs';
   static const String _playlistsId = 'playlists';
-  static const String _playlistPrefix = 'playlist/';
+  static const String _artistsId = 'artists';
+  static const String _albumsId = 'albums';
   static const String _songPrefix = 'song/';
 
   final PlaybackEngine _engine = PlaybackEngine.instance;
@@ -67,7 +113,7 @@ class PunchyAudioHandler extends BaseAudioHandler with SeekHandler {
       return;
     }
 
-    final meta = await SongMetadataStorage.loadAll();
+    final Map<int, SongCustomMeta> meta = await SongMetadataStorage.loadAll();
     if (token != _songToken) return; // llegó una canción más nueva
 
     final labels = resolveSongLabels(songId: song.id, rawTitle: song.title, rawArtist: song.artist, overrides: meta);
@@ -155,9 +201,16 @@ class PunchyAudioHandler extends BaseAudioHandler with SeekHandler {
   // Navegador de Android Auto
   //
   //   root
-  //   ├── songs                    -> song/all/<id>
-  //   └── playlists
-  //        └── playlist/<id>       -> song/<playlistId>/<id>
+  //   ├── songs                      -> song/lib/<id>
+  //   │    └── songs/letter/<L>      (solo si hay más de 100 temas)
+  //   ├── playlists
+  //   │    └── playlist/<id>         -> song/<playlistId>/<id>
+  //   ├── artists
+  //   │    ├── artists/letter/<L>    (solo si hay más de 100 artistas)
+  //   │    └── artist/<clave>        -> song/artist:<clave>/<id>
+  //   └── albums
+  //        ├── albums/letter/<L>     (solo si hay más de 100 álbumes)
+  //        └── album/<clave>         -> song/album:<clave>/<id>
   //
   // Funciona con la app cerrada: el motor carga la biblioteca y las
   // playlists por su cuenta (el permiso de audio ya debe estar concedido).
@@ -169,22 +222,45 @@ class PunchyAudioHandler extends BaseAudioHandler with SeekHandler {
       return [
         MediaItem(id: _songsId, title: 'Canciones', playable: false),
         MediaItem(id: _playlistsId, title: 'Playlists', playable: false),
+        MediaItem(id: _artistsId, title: 'Artistas', playable: false),
+        MediaItem(id: _albumsId, title: 'Álbumes', playable: false),
       ];
     }
 
+    final parts = parentMediaId.split('/');
+    final kind = parts.first;
+
+    if (kind == 'playlists' || kind == 'playlist') return _browsePlaylists(parts);
+
     await _engine.ensureSongsLoaded();
+    final Map<int, SongCustomMeta> meta = await SongMetadataStorage.loadAll();
+    final entries = _entriesOf(_engine.songs, meta);
 
-    if (parentMediaId == _songsId) {
-      final meta = await SongMetadataStorage.loadAll();
-      return _songItems(_engine.songs.take(autoListLimit).toList(), 'all', meta);
+    switch (kind) {
+      case 'songs':
+        return _browseSongs(parts, entries, meta);
+      case 'artists':
+        return _browseGroups('artist', parts, _groupBy(entries, (e) => e.artist), meta);
+      case 'albums':
+        return _browseGroups('album', parts, _groupBy(entries, (e) => e.song.album ?? ''), meta);
+      case 'artist':
+      case 'album':
+        if (parts.length < 2) return [];
+        final found = _groupSongs(kind, Uri.decodeComponent(parts[1]), entries);
+        if (found == null) return [];
+        return _songItems(found.songs.take(autoListLimit).toList(), '$kind:${parts[1]}', meta);
     }
+    return [];
+  }
 
-    if (parentMediaId == _playlistsId) {
-      await _engine.reloadPlaylists();
+  Future<List<MediaItem>> _browsePlaylists(List<String> parts) async {
+    await _engine.reloadPlaylists();
+
+    if (parts.first == 'playlists') {
       return [
         for (final p in _engine.playlists)
           MediaItem(
-            id: '$_playlistPrefix${p.id}',
+            id: 'playlist/${p.id}',
             title: p.name,
             displaySubtitle: '${p.songIds.length} temas',
             artUri: await AutoArtwork.forPlaylist(p),
@@ -193,13 +269,44 @@ class PunchyAudioHandler extends BaseAudioHandler with SeekHandler {
       ];
     }
 
-    if (parentMediaId.startsWith(_playlistPrefix)) {
-      await _engine.reloadPlaylists();
-      final playlistId = parentMediaId.substring(_playlistPrefix.length);
-      final meta = await SongMetadataStorage.loadAll();
-      return _songItems(_songsOfPlaylist(playlistId).take(autoListLimit).toList(), playlistId, meta);
+    await _engine.ensureSongsLoaded();
+    final Map<int, SongCustomMeta> meta = await SongMetadataStorage.loadAll();
+    final playlistId = parts.sublist(1).join('/');
+    return _songItems(_songsOfPlaylist(playlistId).take(autoListLimit).toList(), playlistId, meta);
+  }
+
+  Future<List<MediaItem>> _browseSongs(List<String> parts, List<_Entry> entries, Map<int, SongCustomMeta> meta) async {
+    final sorted = [...entries]..sort((a, b) => a.titleKey.compareTo(b.titleKey));
+
+    if (parts.length == 1) {
+      if (sorted.length <= autoListLimit) {
+        return _songItems([for (final e in sorted) e.song], 'lib', meta);
+      }
+      return _letterItems(_songsId, _countByLetter(sorted.map((e) => e.titleKey)), 'temas');
     }
 
+    if (parts.length == 3 && parts[1] == 'letter') {
+      final letter = Uri.decodeComponent(parts[2]);
+      final inLetter = sorted.where((e) => _letterOf(e.titleKey) == letter).take(autoListLimit);
+      return _songItems([for (final e in inLetter) e.song], 'lib', meta);
+    }
+    return [];
+  }
+
+  /// Artistas o álbumes: lista directa, o por letra si son demasiados.
+  Future<List<MediaItem>> _browseGroups(String kind, List<String> parts, List<_Group> groups, Map<int, SongCustomMeta> meta) async {
+    final listId = kind == 'artist' ? _artistsId : _albumsId;
+
+    if (parts.length == 1) {
+      if (groups.length <= autoListLimit) return _groupItems(kind, groups, meta);
+      return _letterItems(listId, _countByLetter(groups.map((g) => g.key)), kind == 'artist' ? 'artistas' : 'álbumes');
+    }
+
+    if (parts.length == 3 && parts[1] == 'letter') {
+      final letter = Uri.decodeComponent(parts[2]);
+      final inLetter = groups.where((g) => _letterOf(g.key) == letter).take(autoListLimit).toList();
+      return _groupItems(kind, inLetter, meta);
+    }
     return [];
   }
 
@@ -219,9 +326,24 @@ class PunchyAudioHandler extends BaseAudioHandler with SeekHandler {
 
     List<SongModel> queue;
     String? label;
+
     if (context == 'all') {
       queue = _engine.songs;
       label = null;
+    } else if (context == 'lib') {
+      // Biblioteca ordenada alfabéticamente: al terminar un tema sigue el siguiente.
+      final Map<int, SongCustomMeta> meta = await SongMetadataStorage.loadAll();
+      final sorted = _entriesOf(_engine.songs, meta)..sort((a, b) => a.titleKey.compareTo(b.titleKey));
+      queue = [for (final e in sorted) e.song];
+      label = 'Canciones';
+    } else if (context.startsWith('artist:') || context.startsWith('album:')) {
+      final kind = context.startsWith('artist:') ? 'artist' : 'album';
+      final key = Uri.decodeComponent(context.substring(kind.length + 1));
+      final Map<int, SongCustomMeta> meta = await SongMetadataStorage.loadAll();
+      final found = _groupSongs(kind, key, _entriesOf(_engine.songs, meta));
+      if (found == null) return;
+      queue = found.songs;
+      label = found.name;
     } else {
       await _engine.reloadPlaylists();
       queue = _songsOfPlaylist(context);
@@ -242,7 +364,7 @@ class PunchyAudioHandler extends BaseAudioHandler with SeekHandler {
   @override
   Future<List<MediaItem>> search(String query, [Map<String, dynamic>? extras]) async {
     await _engine.ensureSongsLoaded();
-    final meta = await SongMetadataStorage.loadAll();
+    final Map<int, SongCustomMeta> meta = await SongMetadataStorage.loadAll();
     return _songItems(_matches(_engine.songs, query).take(autoListLimit).toList(), 'all', meta);
   }
 
@@ -262,6 +384,84 @@ class PunchyAudioHandler extends BaseAudioHandler with SeekHandler {
   // ---------------------------------------------------------------------------
   // Utilidades
   // ---------------------------------------------------------------------------
+
+  List<_Entry> _entriesOf(List<SongModel> songs, Map<int, SongCustomMeta> meta) {
+    return [
+      for (final s in songs)
+        () {
+          final labels = resolveSongLabels(songId: s.id, rawTitle: s.title, rawArtist: s.artist, overrides: meta);
+          return _Entry(s, labels.songTitle, labels.performer);
+        }(),
+    ];
+  }
+
+  /// Agrupa temas por artista o álbum (sin distinguir mayúsculas ni tildes).
+  List<_Group> _groupBy(List<_Entry> entries, String Function(_Entry) nameOf) {
+    final map = <String, _Group>{};
+    for (final e in entries) {
+      final name = nameOf(e).trim();
+      if (name.isEmpty) continue;
+      final key = _fold(name);
+      map.putIfAbsent(key, () => _Group(key, name)).entries.add(e);
+    }
+    return map.values.toList()..sort((a, b) => a.key.compareTo(b.key));
+  }
+
+  /// Temas de un artista o álbum. Los álbumes van en orden de pista.
+  ({String name, List<SongModel> songs})? _groupSongs(String kind, String key, List<_Entry> entries) {
+    final groups = _groupBy(entries, kind == 'artist' ? (e) => e.artist : (e) => e.song.album ?? '');
+    for (final g in groups) {
+      if (g.key != key) continue;
+      final list = [...g.entries];
+      if (kind == 'album') {
+        list.sort((a, b) {
+          final byTrack = (a.song.track ?? 0).compareTo(b.song.track ?? 0);
+          return byTrack != 0 ? byTrack : a.titleKey.compareTo(b.titleKey);
+        });
+      } else {
+        list.sort((a, b) => a.titleKey.compareTo(b.titleKey));
+      }
+      return (name: g.name, songs: [for (final e in list) e.song]);
+    }
+    return null;
+  }
+
+  Map<String, int> _countByLetter(Iterable<String> foldedKeys) {
+    final counts = <String, int>{};
+    for (final k in foldedKeys) {
+      final l = _letterOf(k);
+      counts[l] = (counts[l] ?? 0) + 1;
+    }
+    return counts;
+  }
+
+  List<MediaItem> _letterItems(String listId, Map<String, int> counts, String unit) {
+    final letters = counts.keys.toList()
+      ..sort((a, b) {
+        if (a == '#') return 1; // los símbolos al final
+        if (b == '#') return -1;
+        return a.compareTo(b);
+      });
+    return [
+      for (final l in letters)
+        MediaItem(id: '$listId/letter/${Uri.encodeComponent(l)}', title: l, displaySubtitle: '${counts[l]} $unit', playable: false),
+    ];
+  }
+
+  Future<List<MediaItem>> _groupItems(String kind, List<_Group> groups, Map<int, SongCustomMeta> meta) async {
+    // La miniatura de un artista o álbum es la portada de su primer tema.
+    final arts = await AutoArtwork.forSongs([for (final g in groups) g.entries.first.song], meta);
+    return [
+      for (final g in groups)
+        MediaItem(
+          id: '$kind/${Uri.encodeComponent(g.key)}',
+          title: g.name,
+          displaySubtitle: '${g.entries.length} temas',
+          artUri: arts[g.entries.first.song.id],
+          playable: false,
+        ),
+    ];
+  }
 
   List<SongModel> _songsOfPlaylist(String playlistId) {
     final matches = _engine.playlists.where((p) => p.id == playlistId);
